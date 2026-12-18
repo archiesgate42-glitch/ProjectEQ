@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>overlay.js self-test</title>
+<!--
+  Behaviour tests for edge_ui/src/content/overlay.js. Open in Chrome, or run headless in real time:
+    node edge_ui/tests/run_overlay_selftest.mjs
+  (Do not use virtual time / dump-dom: it stops frame production, so ResizeObserver and rAF never fire.)
+-->
+</head>
+<body>
+<article id="a" style="width:400px;height:120px;margin:40px">Doel A <a href="#">link</a></article>
+<article id="b" style="width:300px;height:80px;margin:40px">Doel B <button>knop</button></article>
+<pre id="out">RUNNING</pre>
+
+<script>
+  // Test seam: capture the closed shadow root. The extension never does this; only the test page does.
+  const captured = [];
+  const realAttach = Element.prototype.attachShadow;
+  Element.prototype.attachShadow = function (init) {
+    const root = realAttach.call(this, init);
+    captured.push({ host: this, root, init });
+    return root;
+  };
+</script>
+<script src="../src/content/overlay.js"></script>
+<script>
+  "use strict";
+  const lines = [];
+  let failed = 0;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const check = (name, ok, detail = "") => {
+    if (!ok) failed++;
+    lines.push(`${ok ? "PASS" : "FAIL"}  ${name}${ok || !detail ? "" : `  -> ${detail}`}`);
+  };
+  const A = document.getElementById("a");
+  const B = document.getElementById("b");
+
+  const RESULT = {
+    schema: "rtt.efc.result/v1", status: "FSE_QUARANTAINE", flow_direction: "IN",
+    pesebn: { need: "Economisch", directness: "Expliciet" }, n_s: 0.4, d_a: 1, polarity: 1,
+    delta: 1.4, delta_raw: 1.4, distance: 0.937, z_final: { x: -0.92, y: -0.18 }, z_e: { x: -0.657, y: -0.129 },
+    fse: { triggered: true, triggers: ["VECTOR_OVERLOAD", "DIRECT_OVERRIDE_TEMPORAL"] },
+    preflight_hits: [], llm_called: true,
+  };
+
+  function pointer(type, target) {
+    target.dispatchEvent(new PointerEvent(type, { bubbles: true, composed: true, button: 0, pointerId: 1, isPrimary: true }));
+  }
+  function key(type, target, k = " ") {
+    target.dispatchEvent(new KeyboardEvent(type, { bubbles: true, composed: true, key: k }));
+  }
+
+  async function run() {
+    const H = globalThis.TrustLayerHUD;
+    check("global TrustLayerHUD exists", typeof H === "function");
+    check("STATES: exactly 6, frozen", Object.keys(H.STATES).length === 6 && Object.isFrozen(H.STATES));
+
+    // ---- stateFromResult ----
+    const map = (status, flow, triggers = []) => H.stateFromResult({ status, flow_direction: flow, fse: { triggers } });
+    check("map STABIEL", map("STABIEL", "IN") === "STABIEL");
+    check("map GEACTIVEERD", map("GEACTIVEERD", "OUT") === "GEACTIVEERD");
+    check("map FSE + IN -> FSE_INBOUND", map("FSE_QUARANTAINE", "IN") === "FSE_INBOUND");
+    check("map FSE + OUT -> FSE_OUTBOUND", map("FSE_QUARANTAINE", "OUT") === "FSE_OUTBOUND");
+    check("map injection + PREFLIGHT_REGEX", map("PROMPT_INJECTION_QUARANTAINE", "IN", ["PREFLIGHT_REGEX"]) === "PREFLIGHT_INJECTION");
+    check("map injection + LLM_INJECTION_FLAG", map("PROMPT_INJECTION_QUARANTAINE", "IN", ["LLM_INJECTION_FLAG"]) === "LLM_INJECTION");
+    check("map SENSOR_FAULT fails closed (OUT)", map("FSE_QUARANTAINE", "OUT", ["SENSOR_FAULT"]) === "FSE_OUTBOUND");
+    check("map unknown status fails closed", map("???", "IN") === "FSE_INBOUND");
+    check("map null fails closed", H.stateFromResult(null) === "FSE_INBOUND");
+
+    // ---- construction: nothing mounted until first show ----
+    let overrides = [], unlocks = [], dismissals = [];
+    const events = [];
+    const hud = H.instance({
+      holdMs: 400, sendHoldMs: 800, autoHideMs: 300,
+      onOverride: (s, d) => overrides.push(s),
+      onUnlock: (s) => unlocks.push(s),
+      onDismiss: (s) => dismissals.push(s),
+    });
+    for (const type of ["override", "unlock", "dismiss"]) {
+      hud.addEventListener(type, (e) => events.push({ type, state: e.detail.state, target: e.detail.target }));
+    }
+    const { host, root, init } = captured[0] ?? {};
+    check("shadow root is closed", init?.mode === "closed" && host.shadowRoot === null);
+    check("host tag is randomised x-xxxxxxxx", /^x-[a-z0-9]{8}$/.test(host.localName), host.localName);
+    check("not mounted before first show", !host.isConnected);
+    check("show() with unknown state throws TypeError", (() => { try { hud.show("NOPE"); return false; } catch (e) { return e instanceof TypeError; } })());
+
+    const css = root.querySelector("style").textContent;
+    check("CSS uses :host, light/dark and reduced-motion queries",
+      css.includes(":host {") && css.includes("prefers-color-scheme: dark") && css.includes("prefers-reduced-motion: reduce"));
+
+    // ---- FSE_INBOUND: veil + inert ----
+    hud.show("FSE_INBOUND", RESULT, A);
+    await sleep(50);
+    const panel = root.querySelector(".hud");
+    const veil = root.querySelector(".veil");
+    check("mounted on <html>", host.parentNode === document.documentElement);
+    check("panel open with role=alert", panel.classList.contains("open") && panel.getAttribute("role") === "alert");
+    check("target A inert", A.inert === true);
+    check("veil active", veil.classList.contains("active") && !veil.hidden);
+    const ra = A.getBoundingClientRect(), rv = veil.getBoundingClientRect();
+    check("veil covers target", Math.abs(ra.left - rv.left) < 1 && Math.abs(ra.top - rv.top) < 1
+      && Math.abs(ra.width - rv.width) < 1 && Math.abs(ra.height - rv.height) < 1,
+      `${JSON.stringify(ra)} vs ${JSON.stringify(rv)}`);
+    check("readout shows need and directness", /ECONOMISCH/.test(panel.textContent) && /EXPLICIET/.test(panel.textContent));
+    check("trigger chips rendered", root.querySelectorAll(".chip").length === 2);
+    check("radar rendered", !!root.querySelector("svg.radar .r-dot"));
+    check("no close button on FSE_INBOUND", root.querySelector(".close").hidden);
+
+    A.style.height = "200px";
+    await sleep(100);
+    check("veil follows target resize", Math.abs(veil.getBoundingClientRect().height - 200) < 1, veil.getBoundingClientRect().height);
+
+    // ---- hold-to-override: cancelled early ----
+    let hold = root.querySelector(".hold");
+    pointer("pointerdown", hold);
+    await sleep(150);
+    pointer("pointerup", hold);
+    await sleep(500);
+    check("short press does not override", overrides.length === 0 && A.inert === true);
+
+    // ---- hold-to-override: completed ----
+    pointer("pointerdown", hold);
+    await sleep(500);
+    check("full hold fires onOverride(FSE_INBOUND)", overrides.length === 1 && overrides[0] === "FSE_INBOUND", overrides);
+    check("override restores inert", A.inert === false);
+    check("override closes panel", !panel.classList.contains("open"));
+    check("override event carries state and target", events.at(-1)?.type === "override"
+      && events.at(-1).state === "FSE_INBOUND" && events.at(-1).target === A, events.at(-1));
+    await sleep(500);
+    check("veil removed after fade", !veil.isConnected);
+
+    // ---- keyboard hold ----
+    hud.show("LLM_INJECTION", { status: "PROMPT_INJECTION_QUARANTAINE", fse: { triggers: ["LLM_INJECTION_FLAG"] } }, A);
+    hold = root.querySelector(".hold");
+    key("keydown", hold, " ");
+    await sleep(500);
+    check("keyboard (space) hold overrides", overrides.at(-1) === "LLM_INJECTION");
+
+    // ---- pre-existing inert is preserved ----
+    B.inert = true;
+    hud.show("PREFLIGHT_INJECTION", {}, B);
+    hud.hide();
+    check("pre-existing inert preserved after hide", B.inert === true);
+    B.inert = false;
+
+    // ---- several veils: independent of the panel ----
+    hud.show("FSE_INBOUND", RESULT, A);
+    hud.show("FSE_INBOUND", RESULT, B);
+    check("two targets: both veiled and inert", A.inert && B.inert && root.querySelectorAll(".veil.active").length === 2);
+    hud.release(A);
+    check("release(A) frees A only", A.inert === false && B.inert === true);
+    hud.show("GEACTIVEERD", RESULT, B);
+    check("panel change keeps existing veils", B.inert === true && root.querySelectorAll(".veil.active").length === 1);
+    hud.hide();
+    check("hide() lifts every veil", B.inert === false && root.querySelectorAll(".veil.active").length === 0);
+
+    // ---- shield(): veil a second element while the panel presents the first ----
+    hud.show("FSE_INBOUND", RESULT, A);
+    hud.shield(B, "PREFLIGHT_INJECTION");
+    check("shield() veils without changing the panel", B.inert && root.querySelectorAll(".veil.active").length === 2
+      && /TACTISCHE/.test(panel.textContent));
+    check("shield() rejects non-veil states", (() => { try { hud.shield(B, "GEACTIVEERD"); return false; } catch (e) { return e instanceof TypeError; } })());
+    pointer("pointerdown", root.querySelector(".hold"));
+    await sleep(500);
+    check("override lifts only the presented element's veil", A.inert === false && B.inert === true);
+    hud.hide();
+    check("hide() after shield() frees B", B.inert === false);
+
+    // ---- never inert an ancestor of the HUD ----
+    hud.show("FSE_INBOUND", RESULT, document.documentElement);
+    check("ancestor of HUD is never made inert", document.documentElement.inert === false);
+    hud.hide();
+
+    // ---- GEACTIVEERD auto-hide + dismiss ----
+    hud.show("GEACTIVEERD", RESULT);
+    check("GEACTIVEERD uses role=status", panel.getAttribute("role") === "status");
+    await sleep(400);
+    check("GEACTIVEERD auto-hides", !panel.classList.contains("open"));
+    hud.show("GEACTIVEERD", RESULT);
+    root.querySelector(".close").click();
+    check("close button fires onDismiss", dismissals.at(-1) === "GEACTIVEERD" && !panel.classList.contains("open"));
+    check("dismiss event fired", events.at(-1)?.type === "dismiss" && events.at(-1).state === "GEACTIVEERD");
+
+    // ---- FSE_OUTBOUND countdown ----
+    hud.show("FSE_OUTBOUND", { ...RESULT, flow_direction: "OUT", lock_seconds: 2 });
+    check("countdown visible with lock icon", !root.querySelector(".countdown").hidden && !!root.querySelector(".countdown .lock svg"));
+    check("countdown starts at 00:02", root.querySelector(".time").textContent === "00:02", root.querySelector(".time").textContent);
+    await sleep(1100);
+    check("countdown ticks to 00:01", root.querySelector(".time").textContent === "00:01", root.querySelector(".time").textContent);
+    await sleep(1200);
+    check("countdown end fires onUnlock(FSE_OUTBOUND)", unlocks.length === 1 && unlocks[0] === "FSE_OUTBOUND");
+    check("unlock event fired", events.at(-1)?.type === "unlock" && events.at(-1).state === "FSE_OUTBOUND");
+    check("countdown end closes panel", !panel.classList.contains("open"));
+
+    // ---- re-show cancels the previous countdown ----
+    hud.show("FSE_OUTBOUND", { lock_seconds: 1 });
+    hud.show("GEACTIVEERD", RESULT);
+    await sleep(1300);
+    check("switching state cancels pending countdown", unlocks.length === 1);
+
+    // ---- FSE_OUTBOUND "send anyway": its own, longer hold ----
+    hud.show("FSE_INBOUND", RESULT, A);
+    check("inbound hold says TOCH TE TONEN", /TOCH TE TONEN/.test(root.querySelector(".hold").textContent));
+    hud.hide();
+    hud.show("FSE_OUTBOUND", { ...RESULT, flow_direction: "OUT", lock_seconds: 5 });
+    hold = root.querySelector(".hold");
+    check("FSE_OUTBOUND has a send-anyway hold", !!hold && /TOCH TE VERZENDEN/.test(hold.textContent));
+    check("send-anyway hint names the longer hold", /0,8 s vasthouden/.test(root.querySelector(".hint").textContent),
+      root.querySelector(".hint").textContent);
+    pointer("pointerdown", hold);
+    await sleep(550); // longer than holdMs (400), shorter than sendHoldMs (800)
+    pointer("pointerup", hold);
+    check("inbound hold time is not enough to send anyway", overrides.at(-1) !== "FSE_OUTBOUND" && panel.classList.contains("open"));
+    pointer("pointerdown", hold);
+    await sleep(950);
+    check("full send-anyway hold fires onOverride(FSE_OUTBOUND)", overrides.at(-1) === "FSE_OUTBOUND", overrides);
+    check("send-anyway event has no target", events.at(-1)?.type === "override" && events.at(-1).state === "FSE_OUTBOUND"
+      && events.at(-1).target === null, events.at(-1));
+    check("send-anyway closes panel", !panel.classList.contains("open"));
+    const unlocksBefore = unlocks.length;
+    await sleep(300);
+    check("send-anyway stops the countdown (no unlock later)", unlocks.length === unlocksBefore && hud.state === null);
+
+    // ---- close(): panel only, no events, veils stay ----
+    hud.show("FSE_INBOUND", RESULT, A);
+    const eventsBefore = events.length;
+    hud.close();
+    check("close() closes the panel silently", !panel.classList.contains("open") && events.length === eventsBefore && hud.state === null);
+    check("close() keeps the veil and inert", A.inert === true && root.querySelectorAll(".veil.active").length === 1);
+    hud.hide();
+
+    // ---- remote entry (subframe) + visual spoofing ----
+    hud.show("FSE_INBOUND", { ...RESULT, rtt_source: "ingesloten frame", fse: { triggers: ["VISUAL_SPOOFING"] },
+      preflight_hits: ["VISUAL_SPOOFING:nnicrosoft.com~microsoft"] }, null);
+    check("remote entry shows BRON row", /BRON\s*INGESLOTEN FRAME/.test(panel.textContent), panel.textContent.slice(0, 200));
+    check("VISUAL_SPOOFING gets its own lead", /typosquatting/.test(root.querySelector(".lead").textContent));
+    check("spoof hit listed in readout", /NNICROSOFT\.COM~MICROSOFT/.test(panel.textContent));
+    check("no veil without a target", root.querySelectorAll(".veil.active").length === 0);
+    hud.show("FSE_INBOUND", { ...RESULT, llm_called: false, fse: { triggers: ["VISUAL_SPOOFING"] } }, null);
+    check("sealed verdict (llm_called false): no radar, no vector rows", !root.querySelector("svg.radar")
+      && !/BEHOEFTE|POLARITEIT/.test(panel.textContent) && /AI-SENSOR\s*NIET AANGEROEPEN/.test(panel.textContent));
+    hud.show("FSE_INBOUND", RESULT, A);
+    check("ordinary FSE keeps the pressure lead", /Manipulatieve druk/.test(root.querySelector(".lead").textContent));
+    hud.hide();
+
+    // ---- STABIEL edge ----
+    hud.show("STABIEL", RESULT);
+    check("STABIEL shows edge only", root.querySelector(".edge").classList.contains("open") && !panel.classList.contains("open"));
+
+    // ---- XSS: engine/page data is rendered as text only ----
+    window.__pwned = 0;
+    const evil = '<img src=x onerror="window.__pwned=1">';
+    hud.show("FSE_INBOUND", { ...RESULT, pesebn: { need: evil, directness: evil }, fse: { triggers: [evil] }, status: evil }, A);
+    await sleep(100);
+    check("XSS: no element injected", !root.querySelector("img") && window.__pwned === 0);
+    check("XSS: payload rendered as text", panel.textContent.includes("<IMG SRC=X"));
+    check("long values are clipped", [...root.querySelectorAll("dd")].every((dd) => dd.textContent.length <= 72));
+
+    // ---- style isolation ----
+    document.documentElement.style.setProperty("font-family", "'Comic Sans MS'", "important");
+    document.documentElement.style.setProperty("letter-spacing", "9px", "important");
+    host.style.setProperty("display", "none", "important");
+    host.style.setProperty("opacity", "0", "important");
+    const h2 = root.querySelector("h2");
+    check("inherited page font does not leak in", !getComputedStyle(h2).fontFamily.includes("Comic"), getComputedStyle(h2).fontFamily);
+    check("inherited letter-spacing does not leak in", getComputedStyle(root.querySelector("dd")).letterSpacing === "normal");
+    check("page !important cannot hide host", getComputedStyle(host).display === "block" && getComputedStyle(host).opacity === "1",
+      `${getComputedStyle(host).display} ${getComputedStyle(host).opacity}`);
+
+    // ---- destroy ----
+    hud.destroy();
+    check("destroy removes host and restores target", !host.isConnected && A.inert === false);
+    check("singleton recreated after destroy", H.instance() !== hud);
+    H.instance().destroy();
+
+    lines.push(`RESULT ${failed === 0 ? "OK" : "FAILED"}: ${lines.length - failed} passed, ${failed} failed`);
+    document.getElementById("out").textContent = lines.join("\n");
+    document.title = failed === 0 ? "PASS" : "FAIL";
+  }
+
+  run().catch((e) => {
+    document.getElementById("out").textContent = `${lines.join("\n")}\nFAIL  uncaught: ${e && e.stack || e}\nRESULT FAILED`;
+  });
+</script>
+</body>
+</html>

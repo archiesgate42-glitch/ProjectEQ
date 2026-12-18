@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>R.T.T. TrustLayer: koppelen</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <main class="panel" data-state="idle">
+    <header class="head">
+      <span class="brand">[ RTT//TRUSTLAYER ]</span>
+      <span class="code">SYS//KOPPELING</span>
+    </header>
+
+    <h1>Koppel de extensie aan je lokale engine</h1>
+    <p class="lead">
+      TrustLayer analyseert tekst uitsluitend op deze computer, met de EFC-engine op 127.0.0.1.
+      De koppelcode bewijst de engine dat het verzoek van deze extensie komt en niet van een website.
+    </p>
+
+    <ol class="steps">
+      <li>Start de engine in een terminal, vanuit de projectmap:
+        <pre><code>python3 -m engine.server --mock</code></pre>
+        <span class="hint">Zonder <code>--mock</code> gebruikt de engine Ollama. De koppelcode blijft na een herstart gelijk.</span>
+      </li>
+      <li>Kopieer de <strong>koppelcode</strong> uit de opstarttekst van de engine. Hij staat ook in het tokenbestand:
+        <pre><code>~/.config/rtt-trustlayer/token</code></pre>
+      </li>
+      <li>Plak hem hieronder en kies <strong>Opslaan en testen</strong>.</li>
+    </ol>
+
+    <form id="pair" autocomplete="off" novalidate>
+      <label for="token">Koppelcode</label>
+      <div class="row">
+        <input id="token" name="token" type="password" spellcheck="false" autocapitalize="off"
+               placeholder="43 tekens uit de opstarttekst van de engine" aria-describedby="token-help">
+        <button id="reveal" type="button" class="ghost" aria-pressed="false" aria-controls="token">TOON</button>
+      </div>
+      <p id="token-help" class="hint">Wordt alleen in deze browser bewaard (chrome.storage.local), nooit verstuurd behalve naar 127.0.0.1.</p>
+
+      <label for="port">Poort</label>
+      <input id="port" name="port" type="number" min="1" max="65535" step="1" inputmode="numeric">
+
+      <div class="actions">
+        <button id="save" type="submit">Opslaan en testen</button>
+        <button id="unpair" type="button" class="ghost">Ontkoppelen</button>
+      </div>
+    </form>
+
+    <section class="status" role="status" aria-live="polite">
+      <span class="dot" aria-hidden="true"></span>
+      <div>
+        <div id="status-title" class="status-title">NOG NIET GETEST</div>
+        <div id="status-detail" class="status-detail"></div>
+      </div>
+    </section>
+
+    <details class="pin">
+      <summary>Engine vastpinnen op deze extensie (aanbevolen)</summary>
+      <p>Laat de engine alleen verzoeken van deze extensie accepteren:</p>
+      <pre><code id="pin-cmd">python3 -m engine.server --extension-id …</code></pre>
+    </details>
+  </main>
+  <script src="options.js"></script>
+</body>
+</html>

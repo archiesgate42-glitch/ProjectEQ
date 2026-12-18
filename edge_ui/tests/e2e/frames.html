@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>TrustLayer e2e: frames</title>
+<!-- Webmail in miniature: the message lives in an iframe, the editor in a srcdoc iframe (as TinyMCE does it), and the
+     send button in the top frame. Served over http://127.0.0.1 by run_extension_e2e.mjs. -->
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 24px; max-width: 760px; color: #1c2430; }
+  iframe { display: block; width: 100%; border: 1px solid #d5dbe2; border-radius: 8px; margin: 0 0 12px; }
+  #mail { height: 170px; }
+  #editor { height: 110px; }
+  #top-send { display: inline-block; padding: 6px 16px; background: #0b57d0; color: #fff; border-radius: 6px; cursor: pointer; }
+</style>
+</head>
+<body>
+<h1>Postvak IN</h1>
+<iframe id="mail" src="frame_mail.html" title="Bericht"></iframe>
+<iframe id="editor" title="Antwoord"
+  srcdoc="<!DOCTYPE html><body style='margin:6px'><textarea id='t' aria-label='Antwoord' style='width:100%;height:80px;box-sizing:border-box'></textarea></body>"></iframe>
+<div id="top-send" role="button" tabindex="0">Verzenden</div>
+<script>
+  "use strict";
+  window.__topSent = 0;
+  document.getElementById("top-send").addEventListener("click", () => window.__topSent++);
+</script>
+</body>
+</html>

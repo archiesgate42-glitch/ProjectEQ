@@ -1,0 +1,39 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install (editable, no runtime dependencies)
+        run: python -m pip install -e .
+      - name: Unit and API tests
+        run: python -m unittest discover -v
+
+  extension:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: HUD self-test (headless Chrome)
+        run: node edge_ui/tests/run_overlay_selftest.mjs
+      - name: Extension end-to-end (headless Chrome + engine --mock)
+        run: node edge_ui/tests/run_extension_e2e.mjs

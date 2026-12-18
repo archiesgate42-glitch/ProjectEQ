@@ -1,0 +1,55 @@
+{
+  "manifest_version": 3,
+  "name": "R.T.T. TrustLayer",
+  "short_name": "TrustLayer",
+  "version": "0.4.0",
+  "description": "Local cognitive firewall: measures manipulative pressure in text with the EFC engine on 127.0.0.1. Nothing leaves your computer.",
+  "minimum_chrome_version": "120",
+
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+
+  "permissions": ["storage"],
+  "host_permissions": ["http://127.0.0.1/*"],
+
+  "background": {
+    "service_worker": "src/background/service_worker.js"
+  },
+
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": [
+        "src/content/overlay.js",
+        "src/content/bridge.js",
+        "src/content/frames.js",
+        "src/content/inbound_sensor.js",
+        "src/content/outbound_sensor.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true,
+      "match_origin_as_fallback": true
+    }
+  ],
+
+  "action": {
+    "default_title": "R.T.T. TrustLayer",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png"
+    }
+  },
+
+  "options_ui": {
+    "page": "src/options/options.html",
+    "open_in_tab": true
+  },
+
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'; connect-src http://127.0.0.1:*"
+  }
+}

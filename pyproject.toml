@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rtt-trustlayer"
+version = "0.4.0"
+description = "Local-first cognitive firewall: detects manipulative pressure in text, entirely on your own machine."
+readme = "README.md"
+license = "AGPL-3.0-only"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+# engine/ and gateway/ use only the standard library.
+dependencies = []
+
+[project.optional-dependencies]
+# Only for the field plots of `python3 -m tools.demo`.
+viz = ["matplotlib"]
+
+[project.scripts]
+rtt-trustlayer-engine = "engine.server:main"
+
+[tool.setuptools]
+packages = ["engine", "engine.lexicon", "gateway"]
