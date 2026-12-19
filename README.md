@@ -45,7 +45,7 @@ You need Python 3.11 or newer (no packages), and Chrome or Chromium.
    2. Click *Load unpacked* and select the `edge_ui/` folder.
    3. The options page opens. Paste the koppelcode and click **Opslaan en testen**. The status turns **GEKOPPELD**.
 
-3. **Open the test pages.** In a second terminal, run:
+ 3. **Open the test pages.** In a second terminal, run:
 
    ```
    python3 -m http.server 8000 --bind 127.0.0.1 --directory edge_ui/tests/e2e
