@@ -26,7 +26,7 @@ TrustLayer measures how much manipulative pressure a piece of text carries (fear
   - The emotion layer is a deterministic lexicon, not a model.
   - There is no store release.
 
-To help, start with [CONTRIBUTING.md](CONTRIBUTING.md) and the [first issues](docs/INITIAL_ISSUES.md).
+To help, start with [CONTRIBUTING.md](CONTRIBUTING.md) and the [open issues](https://github.com/archiesgate42-glitch/ProjectEQ/issues).
 
 ## Run the engine in 2 minutes
 
@@ -34,27 +34,43 @@ You need Python 3.11 or newer (no packages), and Chrome or Chromium.
 
 1. **Start the engine** in offline mock mode, which needs no model or GPU:
 
-   ```
+   ```bash
    python3 -m engine.server --mock
-   ```
+   
+   ´´´ 
 
-   It binds to `127.0.0.1:52817` only. It prints a pairing code (*koppelcode*) and stores it in `~/.config/rtt-trustlayer/token` (mode 0600).
+  It binds to `127.0.0.1:52817` only. It prints a pairing code (*koppelcode*) and stores it in `~/.config/rtt-trustlayer/token` (mode 0600).
 
-2. **Load the extension:**
-   1. Open `chrome://extensions` and turn on *Developer mode*.
-   2. Click *Load unpacked* and select the `edge_ui/` folder.
-   3. The options page opens. Paste the koppelcode and click **Opslaan en testen**. The status turns **GEKOPPELD**.
+1. **Start the engine** in offline mock mode, which needs no model or GPU:
 
- 3. **Open the test pages.** In a second terminal, run:
+   ```bash
+   python3 -m engine.server --mock
 
-   ```
-   python3 -m http.server 8000 --bind 127.0.0.1 --directory edge_ui/tests/e2e
-   ```
+It binds to 127.0.0.1:52817 only. It prints a pairing code (koppelcode) and stores it in ~/.config/rtt-trustlayer/token (mode 0600).
 
-   - [`http://127.0.0.1:8000/page.html`](http://127.0.0.1:8000/page.html): a phishing message, a prompt injection and a delayed sextortion message are blurred.
-     - Hold the button for 1.5 s to show a message anyway.
-     - Type a panicked reply to see sending locked for 60 s.
-   - [`http://127.0.0.1:8000/frames.html`](http://127.0.0.1:8000/frames.html): a typosquatting address (`admin@nnicrosoft.com`) inside an iframe is quarantined.
+2. **Load the extension**:
+
+        Open chrome://extensions and turn on Developer mode.
+
+        Click Load unpacked and select the edge_ui/ folder.
+
+        The options page opens. Paste the koppelcode and click Opslaan en testen. The status turns GEKOPPELD.
+
+3. Open the test pages. In a second terminal, run:
+
+
+  ```bash
+  python3 -m http.server 8000 --bind 127.0.0.1 --directory edge_ui/tests/e2e
+  
+  ```
+  
+  http://127.0.0.1:8000/page.html: a phishing message, a prompt injection and a delayed sextortion message are blurred.
+
+           - Hold the button for 1.5 s to show a message anyway.
+
+           - Type a panicked reply to see sending locked for 60 s.
+
+  http://127.0.0.1:8000/frames.html: a typosquatting address (admin@nnicrosoft.com) inside an iframe is quarantined.
 
 To use a real local model instead of the mock, run Ollama on `127.0.0.1:11434` and start the engine with `python3 -m engine.server --model llama3:8b`. The UI text is Dutch; [docs/REVIEWER_NOTES.md](docs/REVIEWER_NOTES.md) has a glossary.
 
